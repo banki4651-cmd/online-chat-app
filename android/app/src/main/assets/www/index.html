@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>چت آنلاین</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- صفحه ورود / انتخاب نام کاربری یکتا -->
+  <main id="auth-screen" class="auth-screen">
+    <section class="auth-card">
+      <div class="auth-logo">💬</div>
+      <h1>چت آنلاین</h1>
+      <p class="auth-subtitle">
+        برای ورود، یک <strong>نام کاربری یکتا</strong> انتخاب کنید. نام کاربری تکراری قابل انتخاب نیست.
+      </p>
+
+      <div id="conn-pill" class="conn-pill connecting">در حال اتصال به شبکه چت...</div>
+
+      <form id="register-form" novalidate>
+        <div class="field">
+          <label for="username-input">نام کاربری (انگلیسی)</label>
+          <div class="input-prefix-wrap">
+            <span class="input-prefix">@</span>
+            <input
+              id="username-input"
+              type="text"
+              name="username"
+              placeholder="مثلاً: ali_reza99"
+              autocomplete="off"
+              autocapitalize="none"
+              spellcheck="false"
+              maxlength="24"
+              required
+            />
+          </div>
+          <p id="username-status" class="field-hint"></p>
+        </div>
+
+        <div class="field">
+          <label for="displayname-input">نام نمایشی (اختیاری)</label>
+          <input
+            id="displayname-input"
+            type="text"
+            name="displayName"
+            placeholder="مثلاً: علی رضایی"
+            maxlength="40"
+          />
+        </div>
+
+        <p id="auth-error" class="form-error" hidden></p>
+
+        <button id="register-btn" type="submit" class="btn-primary">
+          ورود و شروع گفتگو
+        </button>
+      </form>
+    </section>
+  </main>
+
+  <!-- صفحه اصلی چت -->
+  <div id="chat-screen" class="chat-layout" hidden>
+    <aside id="sidebar" class="sidebar">
+      <header class="sidebar-header">
+        <div class="me-info">
+          <div id="me-avatar" class="avatar"></div>
+          <div class="me-text">
+            <div id="me-displayname" class="me-name"></div>
+            <div id="me-username" class="me-handle"></div>
+          </div>
+        </div>
+        <button id="logout-btn" class="btn-ghost" title="خروج و ساخت نام کاربری جدید">
+          خروج
+        </button>
+      </header>
+
+      <div class="search-box">
+        <input
+          id="search-input"
+          type="search"
+          placeholder="جستجوی نام کاربری افراد..."
+          autocomplete="off"
+        />
+      </div>
+
+      <div class="sidebar-scroll">
+        <section id="search-section" class="sidebar-section" hidden>
+          <div class="section-title">نتایج جستجو</div>
+          <div id="search-results" class="user-list"></div>
+        </section>
+
+        <section class="sidebar-section">
+          <div class="section-title">گفتگوهای من</div>
+          <div id="conversations-list" class="user-list"></div>
+          <p id="empty-conversations" class="empty-hint">
+            هنوز گفتگویی ندارید. از کادر بالا نام کاربری دوستان خود را جستجو کنید.
+          </p>
+        </section>
+      </div>
+    </aside>
+
+    <section id="chat-panel" class="chat-panel">
+      <div id="no-chat-selected" class="no-chat">
+        <div class="no-chat-icon">👋</div>
+        <h2>یک گفتگو را انتخاب کنید</h2>
+        <p>نام کاربری افراد را در نوار کناری جستجو کنید تا پیام بدهید.</p>
+      </div>
+
+      <div id="active-chat" class="active-chat" hidden>
+        <header class="chat-header">
+          <button id="back-btn" class="btn-icon mobile-only" aria-label="بازگشت">→</button>
+          <div id="peer-avatar" class="avatar"></div>
+          <div class="peer-meta">
+            <div id="peer-displayname" class="peer-name"></div>
+            <div id="peer-status" class="peer-status"></div>
+          </div>
+        </header>
+
+        <div id="messages-list" class="messages-list"></div>
+
+        <form id="message-form" class="message-form">
+          <input
+            id="message-input"
+            type="text"
+            placeholder="پیام خود را بنویسید..."
+            autocomplete="off"
+            maxlength="2000"
+          />
+          <button type="submit" class="btn-send">ارسال</button>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <script src="mqtt.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

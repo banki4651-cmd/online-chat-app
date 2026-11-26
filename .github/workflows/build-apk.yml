@@ -27,6 +27,9 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Download MQTT browser bundle
+        run: curl -sSL https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js -o android/app/src/main/assets/www/mqtt.min.js
+
       - name: Build Debug APK
         run: gradle -p android assembleDebug --no-daemon
 
@@ -43,7 +46,8 @@ jobs:
       - name: Upload APK to Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
+          tag_name: v1.1.0
+          name: Online Chat v1.1.0
           files: online-chat.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
