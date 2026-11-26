@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>اتصال به سرور چت آنلاین</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, Tahoma, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .card {
+      width: 100%;
+      max-width: 400px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 18px;
+      padding: 24px 20px;
+    }
+    h1 { font-size: 20px; text-align: center; margin-bottom: 8px; }
+    p { font-size: 13px; color: #94a3b8; line-height: 1.7; text-align: center; margin-bottom: 18px; }
+    label { display: block; font-size: 13px; color: #cbd5e1; margin-bottom: 6px; }
+    input {
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 14px;
+      direction: ltr;
+      text-align: left;
+      margin-bottom: 12px;
+    }
+    button {
+      width: 100%;
+      padding: 12px;
+      border: none;
+      border-radius: 10px;
+      background: #3b82f6;
+      color: #fff;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .err {
+      color: #fca5a5;
+      background: rgba(239,68,68,0.15);
+      border: 1px solid rgba(239,68,68,0.4);
+      padding: 10px;
+      border-radius: 10px;
+      font-size: 13px;
+      margin-bottom: 12px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>💬 چت آنلاین</h1>
+    <p>آدرس سرور چت را وارد کنید (اگر سرور روی همین گوشی روشن است، آدرس پیش‌فرض را تغییر ندهید):</p>
+    <div id="err" class="err">سرور در دسترس نیست. مطمئن شوید سرور روشن است و آدرس درست وارد شده.</div>
+    <form id="form">
+      <label for="url">آدرس سرور</label>
+      <input id="url" type="url" required placeholder="http://127.0.0.1:3000" />
+      <button type="submit">اتصال به چت</button>
+    </form>
+  </div>
+  <script>
+    const KEY = 'chat_server_url';
+    const urlInput = document.getElementById('url');
+    const errBox = document.getElementById('err');
+    const saved = localStorage.getItem(KEY) || 'http://127.0.0.1:3000';
+    urlInput.value = saved;
+
+    const params = new URLSearchParams(location.search);
+    if (params.get('err') === '1') {
+      errBox.style.display = 'block';
+    }
+
+    async function tryConnect(rawUrl) {
+      const base = rawUrl.replace(/\/+$/, '');
+      errBox.style.display = 'none';
+      try {
+        const res = await fetch(base + '/api/health', { cache: 'no-store' });
+        if (!res.ok) throw new Error('bad');
+        localStorage.setItem(KEY, base);
+        location.href = base;
+      } catch {
+        errBox.style.display = 'block';
+      }
+    }
+
+    document.getElementById('form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      tryConnect(urlInput.value.trim());
+    });
+
+    if (params.get('err') !== '1' && localStorage.getItem(KEY)) {
+      tryConnect(saved);
+    }
+  </script>
+</body>
+</html>
