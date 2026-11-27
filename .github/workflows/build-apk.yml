@@ -46,8 +46,8 @@ jobs:
       - name: Upload APK to Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.1
-          name: Online Chat v1.2.1
+          tag_name: v1.3.0
+          name: Online Chat v1.3.0
           files: online-chat.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

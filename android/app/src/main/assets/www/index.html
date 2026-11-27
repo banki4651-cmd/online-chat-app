@@ -10,7 +10,15 @@
   <!-- صفحه ورود / انتخاب نام کاربری یکتا -->
   <main id="auth-screen" class="auth-screen">
     <section class="auth-card">
-      <div id="auth-logo-trigger" class="auth-logo">💬</div>
+      <div id="auth-logo-trigger" class="auth-logo" aria-label="چت آنلاین">
+        <svg width="56" height="56" viewBox="0 0 108 108" xmlns="http://www.w3.org/2000/svg">
+          <rect width="108" height="108" rx="26" fill="#2563EB"/>
+          <path d="M54 24C35.2 24 20 37.4 20 54c0 7.1 2.8 13.6 7.5 18.7L24 84l12.4-4.4C41.7 82.4 47.7 84 54 84c18.8 0 34-13.4 34-30S72.8 24 54 24z" fill="#FFFFFF"/>
+          <circle cx="41" cy="54" r="4" fill="#2563EB"/>
+          <circle cx="54" cy="54" r="4" fill="#2563EB"/>
+          <circle cx="67" cy="54" r="4" fill="#2563EB"/>
+        </svg>
+      </div>
       <h1>چت آنلاین</h1>
       <p class="auth-subtitle">
         برای ورود، یک <strong>نام کاربری یکتا</strong> انتخاب کنید. نام کاربری تکراری قابل انتخاب نیست.
@@ -152,7 +160,7 @@
         <p class="auth-subtitle">برای ورود به پنل سازنده، رمز مدیریت را وارد کنید:</p>
         <form id="admin-pin-form">
           <div class="field">
-            <input id="admin-pin-input" type="password" inputmode="numeric" placeholder="رمز مدیریت" required />
+            <input id="admin-pin-input" type="password" placeholder="رمز مدیریت" required />
           </div>
           <p id="admin-pin-error" class="form-error" hidden></p>
           <button type="submit" class="btn-primary">ورود به پنل</button>

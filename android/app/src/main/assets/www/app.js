@@ -2,7 +2,7 @@ const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
 const NS = 'agychat_v2_9182';
 const ME_KEY = `${NS}_me`;
 const MSGS_KEY = `${NS}_msgs`;
-const ADMIN_PIN = '1380';
+const ADMIN_PIN = 'Adamak7m';
 const USERNAME_REGEX = /^[a-zA-Z0-9_.-]{3,24}$/;
 const MAX_MEDIA_BYTES = 4 * 1024 * 1024; // 4 MB
 
@@ -181,7 +181,11 @@ function connectMqtt() {
 
     if (topic.startsWith(`${NS}/users/`)) {
       const unameLower = topic.slice(`${NS}/users/`.length);
-      if (!rawStr) {
+      let data = null;
+      if (rawStr) {
+        try { data = JSON.parse(rawStr); } catch {}
+      }
+      if (!rawStr || data?.deleted) {
         // حذف حساب کاربری
         state.users.delete(unameLower);
         state.presence.delete(unameLower);
@@ -191,20 +195,17 @@ function connectMqtt() {
         updateUsernameHint();
         return;
       }
-      try {
-        const data = JSON.parse(rawStr);
-        if (data?.username) {
-          state.users.set(unameLower, {
-            username: data.username,
-            usernameLower: unameLower,
-            displayName: data.displayName || data.username,
-            createdAt: data.createdAt || Date.now()
-          });
-          if (!els.searchSection.hidden) renderSearchResults(els.searchInput.value.trim());
-          renderConversations();
-          renderAdminDashboard();
-        }
-      } catch {}
+      if (data?.username) {
+        state.users.set(unameLower, {
+          username: data.username,
+          usernameLower: unameLower,
+          displayName: data.displayName || data.username,
+          createdAt: data.createdAt || Date.now()
+        });
+        if (!els.searchSection.hidden) renderSearchResults(els.searchInput.value.trim());
+        renderConversations();
+        renderAdminDashboard();
+      }
       return;
     }
 
@@ -404,8 +405,8 @@ els.logoutBtn.addEventListener('click', async () => {
   try {
     if (state.client && state.connected && oldUser) {
       await Promise.all([
-        publishAsync(`${NS}/users/${oldUser.usernameLower}`, '', { qos: 1, retain: true }),
-        publishAsync(`${NS}/presence/${oldUser.usernameLower}`, '', { qos: 1, retain: true })
+        publishAsync(`${NS}/users/${oldUser.usernameLower}`, JSON.stringify({ deleted: true, deletedAt: Date.now() }), { qos: 1, retain: true }),
+        publishAsync(`${NS}/presence/${oldUser.usernameLower}`, JSON.stringify({ online: false, deleted: true }), { qos: 1, retain: true })
       ]);
       publishEvent(`حساب کاربری خارج و حذف شد: @${oldUser.username}`);
       await new Promise((r) => setTimeout(r, 200));
@@ -431,22 +432,28 @@ els.logoutBtn.addEventListener('click', async () => {
   connectMqtt();
 });
 
-els.searchInput.addEventListener('focus', () => {
-  els.searchSection.hidden = false;
-  renderSearchResults(els.searchInput.value.trim());
-});
-
 els.searchInput.addEventListener('input', () => {
+  const q = els.searchInput.value.trim();
+  if (!q) {
+    els.searchSection.hidden = true;
+    els.searchResults.innerHTML = '';
+    return;
+  }
   els.searchSection.hidden = false;
-  renderSearchResults(els.searchInput.value.trim());
+  renderSearchResults(q);
 });
 
 function renderSearchResults(query) {
   const q = String(query || '').trim().toLowerCase();
+  if (!q) {
+    els.searchSection.hidden = true;
+    els.searchResults.innerHTML = '';
+    return;
+  }
   const list = [];
   for (const u of state.users.values()) {
     if (u.usernameLower === state.me?.usernameLower) continue;
-    if (!q || u.usernameLower.includes(q) || u.displayName.toLowerCase().includes(q)) {
+    if (u.usernameLower.includes(q)) {
       list.push(u);
     }
   }
@@ -866,8 +873,8 @@ function renderAdminDashboard() {
       row.querySelector('strong').textContent = u.displayName;
       row.querySelector('button').addEventListener('click', () => {
         if (state.client && state.connected) {
-          state.client.publish(`${NS}/users/${u.usernameLower}`, '', { qos: 1, retain: true });
-          state.client.publish(`${NS}/presence/${u.usernameLower}`, '', { qos: 1, retain: true });
+          state.client.publish(`${NS}/users/${u.usernameLower}`, JSON.stringify({ deleted: true, deletedAt: Date.now() }), { qos: 1, retain: true });
+          state.client.publish(`${NS}/presence/${u.usernameLower}`, JSON.stringify({ online: false, deleted: true }), { qos: 1, retain: true });
           publishEvent(`حساب @${u.username} توسط مدیر حذف شد`);
         }
       });
