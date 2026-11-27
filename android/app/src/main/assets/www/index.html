@@ -10,7 +10,7 @@
   <!-- صفحه ورود / انتخاب نام کاربری یکتا -->
   <main id="auth-screen" class="auth-screen">
     <section class="auth-card">
-      <div class="auth-logo">💬</div>
+      <div id="auth-logo-trigger" class="auth-logo">💬</div>
       <h1>چت آنلاین</h1>
       <p class="auth-subtitle">
         برای ورود، یک <strong>نام کاربری یکتا</strong> انتخاب کنید. نام کاربری تکراری قابل انتخاب نیست.
@@ -57,11 +57,8 @@
       </form>
 
       <p class="privacy-note">
-        وضعیت آنلاین، زمان ورود و خروج کاربران در پنل مدیریت سازنده نمایش داده می‌شود. با خروج از حساب، اکانت شما به‌طور کامل پاک می‌شود.
+        با خروج از حساب، اکانت و اطلاعات شما به‌طور کامل پاک می‌شود و نام کاربری دوباره آزاد می‌گردد.
       </p>
-      <button id="open-admin-auth-btn" type="button" class="btn-link">
-        پنل مدیریت سازنده
-      </button>
     </section>
   </main>
 
@@ -77,7 +74,6 @@
           </div>
         </div>
         <div class="header-actions">
-          <button id="open-admin-chat-btn" class="btn-ghost" title="پنل سازنده">مدیریت</button>
           <button id="logout-btn" class="btn-danger-ghost" title="خروج و حذف کامل اکانت">
             خروج و حذف
           </button>

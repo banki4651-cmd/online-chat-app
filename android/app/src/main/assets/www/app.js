@@ -51,8 +51,7 @@ const els = {
   messageInput: document.getElementById('message-input'),
   mediaInput: document.getElementById('media-input'),
   attachBtn: document.getElementById('attach-btn'),
-  openAdminAuthBtn: document.getElementById('open-admin-auth-btn'),
-  openAdminChatBtn: document.getElementById('open-admin-chat-btn'),
+  authLogoTrigger: document.getElementById('auth-logo-trigger'),
   adminModal: document.getElementById('admin-modal'),
   closeAdminBtn: document.getElementById('close-admin-btn'),
   adminPinView: document.getElementById('admin-pin-view'),
@@ -383,17 +382,38 @@ els.registerForm.addEventListener('submit', (e) => {
   enterChat();
 });
 
+function publishAsync(topic, payload, options = { qos: 1 }) {
+  return new Promise((resolve) => {
+    if (!state.client || !state.connected) {
+      resolve(false);
+      return;
+    }
+    const timer = setTimeout(() => resolve(false), 2500);
+    state.client.publish(topic, payload, options, (err) => {
+      clearTimeout(timer);
+      resolve(!err);
+    });
+  });
+}
+
 // خروج و حذف کامل اکانت قبلی
-els.logoutBtn.addEventListener('click', () => {
-  if (!confirm('با خروج از حساب، اکانت فعلی و تاریخچه پیام‌های شما به‌طور کامل پاک می‌شود. ادامه می‌دهید؟')) {
-    return;
-  }
+els.logoutBtn.addEventListener('click', async () => {
   const oldUser = state.me;
-  if (state.client && state.connected && oldUser) {
-    state.client.publish(`${NS}/users/${oldUser.usernameLower}`, '', { qos: 1, retain: true });
-    state.client.publish(`${NS}/presence/${oldUser.usernameLower}`, '', { qos: 1, retain: true });
-    publishEvent(`حساب کاربری خارج و حذف شد: @${oldUser.username}`);
+  els.logoutBtn.disabled = true;
+
+  try {
+    if (state.client && state.connected && oldUser) {
+      await Promise.all([
+        publishAsync(`${NS}/users/${oldUser.usernameLower}`, '', { qos: 1, retain: true }),
+        publishAsync(`${NS}/presence/${oldUser.usernameLower}`, '', { qos: 1, retain: true })
+      ]);
+      publishEvent(`حساب کاربری خارج و حذف شد: @${oldUser.username}`);
+      await new Promise((r) => setTimeout(r, 200));
+    }
+  } finally {
+    els.logoutBtn.disabled = false;
   }
+
   if (oldUser) {
     state.users.delete(oldUser.usernameLower);
     state.presence.delete(oldUser.usernameLower);
@@ -784,8 +804,24 @@ function openAdminModal() {
   }
 }
 
-els.openAdminAuthBtn.addEventListener('click', openAdminModal);
-els.openAdminChatBtn.addEventListener('click', openAdminModal);
+function attachFiveTapAdmin(el) {
+  if (!el) return;
+  let taps = 0;
+  let resetTimer = null;
+  el.addEventListener('click', () => {
+    taps += 1;
+    clearTimeout(resetTimer);
+    if (taps >= 5) {
+      taps = 0;
+      openAdminModal();
+      return;
+    }
+    resetTimer = setTimeout(() => { taps = 0; }, 1400);
+  });
+}
+
+attachFiveTapAdmin(els.authLogoTrigger);
+attachFiveTapAdmin(els.meAvatar);
 els.closeAdminBtn.addEventListener('click', () => {
   els.adminModal.hidden = true;
 });
