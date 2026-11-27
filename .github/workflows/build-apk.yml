@@ -30,6 +30,20 @@ jobs:
       - name: Download MQTT browser bundle
         run: curl -sSL https://unpkg.com/mqtt@5.10.3/dist/mqtt.min.js -o android/app/src/main/assets/www/mqtt.min.js
 
+      - name: Ensure fixed signing keystore exists
+        run: |
+          if [ ! -f android/app/online-chat.jks ]; then
+            keytool -genkeypair -v -keystore android/app/online-chat.jks \
+              -alias onlinechat -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass onlinechat123 -keypass onlinechat123 \
+              -dname "CN=OnlineChat, OU=App, O=OnlineChat, L=Tehran, C=IR"
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add android/app/online-chat.jks
+            git commit -m "Add fixed APK signing keystore [skip ci]"
+            git push
+          fi
+
       - name: Build Debug APK
         run: gradle -p android assembleDebug --no-daemon
 
@@ -46,8 +60,8 @@ jobs:
       - name: Upload APK to Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.3.0
-          name: Online Chat v1.3.0
+          tag_name: v1.3.1
+          name: Online Chat v1.3.1
           files: online-chat.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
