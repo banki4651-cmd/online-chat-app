@@ -2,20 +2,23 @@ const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
 const NS = 'agychat_v2_9182';
 const ME_KEY = `${NS}_me`;
 const MSGS_KEY = `${NS}_msgs`;
+const ADMIN_PIN = '1380';
 const USERNAME_REGEX = /^[a-zA-Z0-9_.-]{3,24}$/;
+const MAX_MEDIA_BYTES = 4 * 1024 * 1024; // 4 MB
 
 const state = {
   me: loadJson(ME_KEY, null),
   client: null,
   connected: false,
-  usersSynced: false,
-  users: new Map(),      // usernameLower -> { username, displayName, createdAt }
+  users: new Map(),      // usernameLower -> { username, usernameLower, displayName, createdAt }
   presence: new Map(),   // usernameLower -> { online, lastSeen }
-  messagesByPeer: loadJson(MSGS_KEY, {}), // peerLower -> Array<msg>
+  events: [],            // { id, text, at }
+  messagesByPeer: loadJson(MSGS_KEY, {}),
   unreadByPeer: new Map(),
   activePeer: null,
   typingPeers: new Set(),
-  typingTimer: null
+  typingTimer: null,
+  adminUnlocked: false
 };
 
 const els = {
@@ -45,7 +48,23 @@ const els = {
   peerStatus: document.getElementById('peer-status'),
   messagesList: document.getElementById('messages-list'),
   messageForm: document.getElementById('message-form'),
-  messageInput: document.getElementById('message-input')
+  messageInput: document.getElementById('message-input'),
+  mediaInput: document.getElementById('media-input'),
+  attachBtn: document.getElementById('attach-btn'),
+  openAdminAuthBtn: document.getElementById('open-admin-auth-btn'),
+  openAdminChatBtn: document.getElementById('open-admin-chat-btn'),
+  adminModal: document.getElementById('admin-modal'),
+  closeAdminBtn: document.getElementById('close-admin-btn'),
+  adminPinView: document.getElementById('admin-pin-view'),
+  adminPinForm: document.getElementById('admin-pin-form'),
+  adminPinInput: document.getElementById('admin-pin-input'),
+  adminPinError: document.getElementById('admin-pin-error'),
+  adminDashboardView: document.getElementById('admin-dashboard-view'),
+  statTotalUsers: document.getElementById('stat-total-users'),
+  statOnlineUsers: document.getElementById('stat-online-users'),
+  statEventsCount: document.getElementById('stat-events-count'),
+  adminUsersList: document.getElementById('admin-users-list'),
+  adminEventsList: document.getElementById('admin-events-list')
 };
 
 function loadJson(key, fallback) {
@@ -89,6 +108,16 @@ function setConnPill(status) {
   }
 }
 
+function publishEvent(text) {
+  if (!state.client || !state.connected) return;
+  const ev = {
+    id: `${Date.now()}_${Math.random().toString(16).slice(2, 8)}`,
+    text,
+    at: Date.now()
+  };
+  state.client.publish(`${NS}/events`, JSON.stringify(ev), { qos: 1 });
+}
+
 function connectMqtt() {
   if (state.client) {
     try { state.client.end(true); } catch {}
@@ -123,11 +152,9 @@ function connectMqtt() {
 
     client.subscribe(`${NS}/users/#`, { qos: 1 });
     client.subscribe(`${NS}/presence/#`, { qos: 1 });
+    client.subscribe(`${NS}/events`, { qos: 1 });
 
-    setTimeout(() => {
-      state.usersSynced = true;
-      updateUsernameHint();
-    }, 900);
+    setTimeout(() => updateUsernameHint(), 900);
 
     if (state.me) {
       client.subscribe(`${NS}/inbox/${state.me.usernameLower}`, { qos: 1 });
@@ -136,7 +163,6 @@ function connectMqtt() {
         JSON.stringify({ online: true, lastSeen: Date.now() }),
         { qos: 1, retain: true }
       );
-      // اطمینان از ثبت کاربر در شبکه
       client.publish(
         `${NS}/users/${state.me.usernameLower}`,
         JSON.stringify(state.me),
@@ -152,42 +178,73 @@ function connectMqtt() {
   });
 
   client.on('message', (topic, payloadBuf) => {
-    let data;
-    try {
-      data = JSON.parse(payloadBuf.toString());
-    } catch {
-      return;
-    }
+    const rawStr = payloadBuf.toString();
 
     if (topic.startsWith(`${NS}/users/`)) {
       const unameLower = topic.slice(`${NS}/users/`.length);
-      if (data?.username) {
-        state.users.set(unameLower, {
-          username: data.username,
-          usernameLower: unameLower,
-          displayName: data.displayName || data.username,
-          createdAt: data.createdAt || Date.now()
-        });
-        if (!els.searchSection.hidden) {
-          renderSearchResults(els.searchInput.value.trim());
-        }
+      if (!rawStr) {
+        // حذف حساب کاربری
+        state.users.delete(unameLower);
+        state.presence.delete(unameLower);
+        if (!els.searchSection.hidden) renderSearchResults(els.searchInput.value.trim());
         renderConversations();
+        renderAdminDashboard();
+        updateUsernameHint();
+        return;
       }
-    } else if (topic.startsWith(`${NS}/presence/`)) {
+      try {
+        const data = JSON.parse(rawStr);
+        if (data?.username) {
+          state.users.set(unameLower, {
+            username: data.username,
+            usernameLower: unameLower,
+            displayName: data.displayName || data.username,
+            createdAt: data.createdAt || Date.now()
+          });
+          if (!els.searchSection.hidden) renderSearchResults(els.searchInput.value.trim());
+          renderConversations();
+          renderAdminDashboard();
+        }
+      } catch {}
+      return;
+    }
+
+    if (topic.startsWith(`${NS}/presence/`)) {
       const unameLower = topic.slice(`${NS}/presence/`.length);
-      state.presence.set(unameLower, {
-        online: Boolean(data?.online),
-        lastSeen: data?.lastSeen || Date.now()
-      });
-      if (state.activePeer?.usernameLower === unameLower) {
-        updatePeerHeader();
+      if (!rawStr) {
+        state.presence.delete(unameLower);
+      } else {
+        try {
+          const data = JSON.parse(rawStr);
+          state.presence.set(unameLower, {
+            online: Boolean(data?.online),
+            lastSeen: data?.lastSeen || Date.now()
+          });
+        } catch {}
       }
-      if (!els.searchSection.hidden) {
-        renderSearchResults(els.searchInput.value.trim());
-      }
+      if (state.activePeer?.usernameLower === unameLower) updatePeerHeader();
+      if (!els.searchSection.hidden) renderSearchResults(els.searchInput.value.trim());
       renderConversations();
-    } else if (state.me && topic === `${NS}/inbox/${state.me.usernameLower}`) {
-      handleIncomingInbox(data);
+      renderAdminDashboard();
+      return;
+    }
+
+    if (topic === `${NS}/events`) {
+      try {
+        const ev = JSON.parse(rawStr);
+        if (ev?.id && !state.events.some((x) => x.id === ev.id)) {
+          state.events.unshift(ev);
+          if (state.events.length > 60) state.events.length = 60;
+          renderAdminDashboard();
+        }
+      } catch {}
+      return;
+    }
+
+    if (state.me && topic === `${NS}/inbox/${state.me.usernameLower}`) {
+      try {
+        handleIncomingInbox(JSON.parse(rawStr));
+      } catch {}
     }
   });
 }
@@ -205,7 +262,10 @@ function handleIncomingInbox(data) {
         id: data.id,
         sender: peerLower,
         receiver: state.me.usernameLower,
-        text: data.text,
+        text: data.text || '',
+        mediaType: data.mediaType || null,
+        mediaData: data.mediaData || null,
+        fileName: data.fileName || '',
         createdAt: data.createdAt || Date.now(),
         read: state.activePeer?.usernameLower === peerLower
       });
@@ -222,14 +282,9 @@ function handleIncomingInbox(data) {
     }
   } else if (data.type === 'typing' && data.from) {
     const peerLower = data.from.toLowerCase();
-    if (data.isTyping) {
-      state.typingPeers.add(peerLower);
-    } else {
-      state.typingPeers.delete(peerLower);
-    }
-    if (state.activePeer?.usernameLower === peerLower) {
-      updatePeerHeader();
-    }
+    if (data.isTyping) state.typingPeers.add(peerLower);
+    else state.typingPeers.delete(peerLower);
+    if (state.activePeer?.usernameLower === peerLower) updatePeerHeader();
   } else if (data.type === 'read' && data.from) {
     const peerLower = data.from.toLowerCase();
     const list = state.messagesByPeer[peerLower] || [];
@@ -242,9 +297,7 @@ function handleIncomingInbox(data) {
     }
     if (changed) {
       saveMessages();
-      if (state.activePeer?.usernameLower === peerLower) {
-        renderMessages();
-      }
+      if (state.activePeer?.usernameLower === peerLower) renderMessages();
     }
   }
 }
@@ -324,23 +377,32 @@ els.registerForm.addEventListener('submit', (e) => {
   state.me = userObj;
   state.users.set(lower, userObj);
   localStorage.setItem(ME_KEY, JSON.stringify(userObj));
+  publishEvent(`کاربر جدید وارد شد: @${username}`);
 
-  // اتصال مجدد با clientId اختصاصی کاربر برای دریافت پیام‌های آفلاین
   connectMqtt();
   enterChat();
 });
 
+// خروج و حذف کامل اکانت قبلی
 els.logoutBtn.addEventListener('click', () => {
-  if (state.client && state.connected && state.me) {
-    state.client.publish(
-      `${NS}/presence/${state.me.usernameLower}`,
-      JSON.stringify({ online: false, lastSeen: Date.now() }),
-      { qos: 1, retain: true }
-    );
+  if (!confirm('با خروج از حساب، اکانت فعلی و تاریخچه پیام‌های شما به‌طور کامل پاک می‌شود. ادامه می‌دهید؟')) {
+    return;
+  }
+  const oldUser = state.me;
+  if (state.client && state.connected && oldUser) {
+    state.client.publish(`${NS}/users/${oldUser.usernameLower}`, '', { qos: 1, retain: true });
+    state.client.publish(`${NS}/presence/${oldUser.usernameLower}`, '', { qos: 1, retain: true });
+    publishEvent(`حساب کاربری خارج و حذف شد: @${oldUser.username}`);
+  }
+  if (oldUser) {
+    state.users.delete(oldUser.usernameLower);
+    state.presence.delete(oldUser.usernameLower);
   }
   localStorage.removeItem(ME_KEY);
+  localStorage.removeItem(MSGS_KEY);
   state.me = null;
   state.activePeer = null;
+  state.messagesByPeer = {};
   state.unreadByPeer.clear();
   els.registerForm.reset();
   els.usernameStatus.textContent = '';
@@ -406,6 +468,14 @@ function renderSearchResults(query) {
   }
 }
 
+function previewText(m) {
+  if (!m) return '';
+  if (m.mediaType === 'image') return '📷 تصویر';
+  if (m.mediaType === 'audio') return '🎵 پیام صوتی';
+  if (m.mediaType === 'video') return '🎬 ویدیو';
+  return m.text || '';
+}
+
 function renderConversations() {
   const peerLowers = Object.keys(state.messagesByPeer).filter(
     (p) => (state.messagesByPeer[p] || []).length > 0
@@ -448,7 +518,7 @@ function renderConversations() {
       </div>
     `;
     btn.querySelector('.user-item-name').textContent = `${peer.displayName} (@${peer.username})`;
-    btn.querySelector('.user-item-preview').textContent = last?.text || '';
+    btn.querySelector('.user-item-preview').textContent = previewText(last);
     btn.addEventListener('click', () => openChatWith(peer));
     els.conversationsList.appendChild(btn);
   }
@@ -501,7 +571,33 @@ function renderMessages() {
 
     const bubble = document.createElement('div');
     bubble.className = 'msg-bubble';
-    bubble.textContent = m.text;
+
+    if (m.mediaType === 'image' && m.mediaData) {
+      const img = document.createElement('img');
+      img.src = m.mediaData;
+      img.className = 'msg-media';
+      img.alt = m.fileName || 'image';
+      bubble.appendChild(img);
+    } else if (m.mediaType === 'audio' && m.mediaData) {
+      const audio = document.createElement('audio');
+      audio.src = m.mediaData;
+      audio.controls = true;
+      audio.className = 'msg-audio';
+      bubble.appendChild(audio);
+    } else if (m.mediaType === 'video' && m.mediaData) {
+      const video = document.createElement('video');
+      video.src = m.mediaData;
+      video.controls = true;
+      video.playsInline = true;
+      video.className = 'msg-media';
+      bubble.appendChild(video);
+    }
+
+    if (m.text) {
+      const txt = document.createElement('div');
+      txt.textContent = m.text;
+      bubble.appendChild(txt);
+    }
 
     const meta = document.createElement('div');
     meta.className = 'msg-meta';
@@ -517,6 +613,84 @@ function renderMessages() {
 
 els.backBtn.addEventListener('click', () => {
   els.chatScreen.classList.remove('chat-open');
+});
+
+els.attachBtn.addEventListener('click', () => {
+  els.mediaInput.value = '';
+  els.mediaInput.click();
+});
+
+function compressImage(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = reject;
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = reject;
+      img.onload = () => {
+        const maxSide = 1024;
+        let { width, height } = img;
+        if (width > maxSide || height > maxSide) {
+          if (width > height) {
+            height = Math.round((height * maxSide) / width);
+            width = maxSide;
+          } else {
+            width = Math.round((width * maxSide) / height);
+            height = maxSide;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', 0.78));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function readAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = reject;
+    reader.onload = () => resolve(reader.result);
+    reader.readAsDataURL(file);
+  });
+}
+
+els.mediaInput.addEventListener('change', async () => {
+  const file = els.mediaInput.files?.[0];
+  if (!file || !state.activePeer) return;
+
+  let mediaType = null;
+  if (file.type.startsWith('image/')) mediaType = 'image';
+  else if (file.type.startsWith('audio/')) mediaType = 'audio';
+  else if (file.type.startsWith('video/')) mediaType = 'video';
+
+  if (!mediaType) {
+    alert('لطفاً فقط فایل عکس، صوت یا ویدیو انتخاب کنید.');
+    return;
+  }
+
+  if (mediaType !== 'image' && file.size > MAX_MEDIA_BYTES) {
+    alert('حجم فایل صوتی یا ویدیویی نباید بیشتر از ۴ مگابایت باشد.');
+    return;
+  }
+
+  try {
+    const mediaData = mediaType === 'image' ? await compressImage(file) : await readAsDataUrl(file);
+    sendChatPayload({
+      text: els.messageInput.value.trim(),
+      mediaType,
+      mediaData,
+      fileName: file.name
+    });
+    els.messageInput.value = '';
+  } catch {
+    alert('خطا در خواندن فایل انتخاب‌شده.');
+  }
 });
 
 els.messageInput.addEventListener('input', () => {
@@ -539,11 +713,8 @@ els.messageInput.addEventListener('input', () => {
   }, 1200);
 });
 
-els.messageForm.addEventListener('submit', (e) => {
-  e.preventDefault();
-  const text = els.messageInput.value.trim();
-  if (!text || !state.activePeer) return;
-
+function sendChatPayload({ text = '', mediaType = null, mediaData = null, fileName = '' }) {
+  if (!state.activePeer) return;
   const peerLower = state.activePeer.usernameLower;
   const msgId = `${Date.now()}_${Math.random().toString(16).slice(2, 10)}`;
   const now = Date.now();
@@ -554,6 +725,9 @@ els.messageForm.addEventListener('submit', (e) => {
     sender: state.me.usernameLower,
     receiver: peerLower,
     text,
+    mediaType,
+    mediaData,
+    fileName,
     createdAt: now,
     read: false
   });
@@ -568,6 +742,9 @@ els.messageForm.addEventListener('submit', (e) => {
         id: msgId,
         from: state.me.usernameLower,
         text,
+        mediaType,
+        mediaData,
+        fileName,
         createdAt: now
       }),
       { qos: 1 }
@@ -579,10 +756,107 @@ els.messageForm.addEventListener('submit', (e) => {
     );
   }
 
-  els.messageInput.value = '';
   renderMessages();
   renderConversations();
+}
+
+els.messageForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = els.messageInput.value.trim();
+  if (!text || !state.activePeer) return;
+  sendChatPayload({ text });
+  els.messageInput.value = '';
 });
+
+// پنل مدیریت سازنده
+function openAdminModal() {
+  els.adminModal.hidden = false;
+  els.adminPinError.hidden = true;
+  if (state.adminUnlocked) {
+    els.adminPinView.hidden = true;
+    els.adminDashboardView.hidden = false;
+    renderAdminDashboard();
+  } else {
+    els.adminPinView.hidden = false;
+    els.adminDashboardView.hidden = true;
+    els.adminPinInput.value = '';
+    els.adminPinInput.focus();
+  }
+}
+
+els.openAdminAuthBtn.addEventListener('click', openAdminModal);
+els.openAdminChatBtn.addEventListener('click', openAdminModal);
+els.closeAdminBtn.addEventListener('click', () => {
+  els.adminModal.hidden = true;
+});
+
+els.adminPinForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (els.adminPinInput.value.trim() === ADMIN_PIN) {
+    state.adminUnlocked = true;
+    els.adminPinView.hidden = true;
+    els.adminDashboardView.hidden = false;
+    renderAdminDashboard();
+  } else {
+    els.adminPinError.textContent = 'رمز مدیریت اشتباه است.';
+    els.adminPinError.hidden = false;
+  }
+});
+
+function renderAdminDashboard() {
+  if (!state.adminUnlocked || els.adminModal.hidden) return;
+  const users = Array.from(state.users.values()).sort((a, b) => b.createdAt - a.createdAt);
+  const onlineCount = users.filter((u) => isOnline(u.usernameLower)).length;
+
+  els.statTotalUsers.textContent = users.length.toLocaleString('fa-IR');
+  els.statOnlineUsers.textContent = onlineCount.toLocaleString('fa-IR');
+  els.statEventsCount.textContent = state.events.length.toLocaleString('fa-IR');
+
+  els.adminUsersList.innerHTML = '';
+  if (!users.length) {
+    els.adminUsersList.innerHTML = '<div class="empty-hint">هیچ کاربری ثبت نشده است.</div>';
+  } else {
+    for (const u of users) {
+      const online = isOnline(u.usernameLower);
+      const row = document.createElement('div');
+      row.className = 'admin-row';
+      row.innerHTML = `
+        <div>
+          <strong></strong>
+          <div class="admin-row-meta">@${u.username} • ${online ? 'آنلاین' : 'آفلاین'} • ورود: ${formatTime(u.createdAt)}</div>
+        </div>
+        <button type="button" class="btn-danger-ghost">حذف</button>
+      `;
+      row.querySelector('strong').textContent = u.displayName;
+      row.querySelector('button').addEventListener('click', () => {
+        if (state.client && state.connected) {
+          state.client.publish(`${NS}/users/${u.usernameLower}`, '', { qos: 1, retain: true });
+          state.client.publish(`${NS}/presence/${u.usernameLower}`, '', { qos: 1, retain: true });
+          publishEvent(`حساب @${u.username} توسط مدیر حذف شد`);
+        }
+      });
+      els.adminUsersList.appendChild(row);
+    }
+  }
+
+  els.adminEventsList.innerHTML = '';
+  if (!state.events.length) {
+    els.adminEventsList.innerHTML = '<div class="empty-hint">هنوز رویدادی ثبت نشده است.</div>';
+  } else {
+    for (const ev of state.events) {
+      const row = document.createElement('div');
+      row.className = 'admin-row';
+      const txt = document.createElement('span');
+      txt.textContent = ev.text;
+      const tm = document.createElement('span');
+      tm.className = 'admin-row-meta';
+      tm.textContent = formatTime(ev.at);
+      row.appendChild(txt);
+      row.appendChild(tm);
+      els.adminEventsList.appendChild(row);
+    }
+  }
+}
 
 function enterChat() {
   els.authScreen.hidden = true;
@@ -594,7 +868,6 @@ function enterChat() {
   renderConversations();
 }
 
-// شروع برنامه
 connectMqtt();
 if (state.me) {
   enterChat();

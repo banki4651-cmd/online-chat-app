@@ -55,6 +55,13 @@
           ورود و شروع گفتگو
         </button>
       </form>
+
+      <p class="privacy-note">
+        وضعیت آنلاین، زمان ورود و خروج کاربران در پنل مدیریت سازنده نمایش داده می‌شود. با خروج از حساب، اکانت شما به‌طور کامل پاک می‌شود.
+      </p>
+      <button id="open-admin-auth-btn" type="button" class="btn-link">
+        پنل مدیریت سازنده
+      </button>
     </section>
   </main>
 
@@ -69,9 +76,12 @@
             <div id="me-username" class="me-handle"></div>
           </div>
         </div>
-        <button id="logout-btn" class="btn-ghost" title="خروج و ساخت نام کاربری جدید">
-          خروج
-        </button>
+        <div class="header-actions">
+          <button id="open-admin-chat-btn" class="btn-ghost" title="پنل سازنده">مدیریت</button>
+          <button id="logout-btn" class="btn-danger-ghost" title="خروج و حذف کامل اکانت">
+            خروج و حذف
+          </button>
+        </div>
       </header>
 
       <div class="search-box">
@@ -103,7 +113,7 @@
       <div id="no-chat-selected" class="no-chat">
         <div class="no-chat-icon">👋</div>
         <h2>یک گفتگو را انتخاب کنید</h2>
-        <p>نام کاربری افراد را در نوار کناری جستجو کنید تا پیام بدهید.</p>
+        <p>نام کاربری افراد را در نوار کناری جستجو کنید تا پیام، عکس، صوت یا ویدیو بفرستید.</p>
       </div>
 
       <div id="active-chat" class="active-chat" hidden>
@@ -119,6 +129,8 @@
         <div id="messages-list" class="messages-list"></div>
 
         <form id="message-form" class="message-form">
+          <input id="media-input" type="file" accept="image/*,audio/*,video/*" hidden />
+          <button id="attach-btn" type="button" class="btn-icon" title="ارسال عکس، صوت یا ویدیو">📎</button>
           <input
             id="message-input"
             type="text"
@@ -130,6 +142,50 @@
         </form>
       </div>
     </section>
+  </div>
+
+  <!-- مودال پنل مدیریت سازنده -->
+  <div id="admin-modal" class="modal-backdrop" hidden>
+    <div class="modal-card">
+      <header class="modal-header">
+        <h2>پنل مدیریت سازنده</h2>
+        <button id="close-admin-btn" class="btn-icon" type="button">✕</button>
+      </header>
+
+      <div id="admin-pin-view" class="modal-body">
+        <p class="auth-subtitle">برای ورود به پنل سازنده، رمز مدیریت را وارد کنید:</p>
+        <form id="admin-pin-form">
+          <div class="field">
+            <input id="admin-pin-input" type="password" inputmode="numeric" placeholder="رمز مدیریت" required />
+          </div>
+          <p id="admin-pin-error" class="form-error" hidden></p>
+          <button type="submit" class="btn-primary">ورود به پنل</button>
+        </form>
+      </div>
+
+      <div id="admin-dashboard-view" class="modal-body" hidden>
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div id="stat-total-users" class="stat-val">۰</div>
+            <div class="stat-lbl">کل کاربران</div>
+          </div>
+          <div class="stat-box">
+            <div id="stat-online-users" class="stat-val">۰</div>
+            <div class="stat-lbl">آنلاین</div>
+          </div>
+          <div class="stat-box">
+            <div id="stat-events-count" class="stat-val">۰</div>
+            <div class="stat-lbl">رویدادها</div>
+          </div>
+        </div>
+
+        <div class="section-title">کاربران ثبت‌شده</div>
+        <div id="admin-users-list" class="admin-list"></div>
+
+        <div class="section-title" style="margin-top:12px;">گزارش لحظه‌ای شبکه</div>
+        <div id="admin-events-list" class="admin-list"></div>
+      </div>
+    </div>
   </div>
 
   <script src="mqtt.min.js"></script>
